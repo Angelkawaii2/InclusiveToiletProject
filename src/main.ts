@@ -15,6 +15,7 @@ import SwitchLang from "@/components/SwitchLang.vue";
 import {registerSW} from "virtual:pwa-register";
 import {createPinia} from "pinia";
 import {useSettingStore} from "@/stores/settingsStore";
+import {useLocalToiletCacheStore} from "@/stores/localToiletCacheStore";
 import {notifyError, notifySuccess} from "@/Utils/Notify";
 import {ElMessageBox} from "element-plus";
 
@@ -27,6 +28,8 @@ const pinia = createPinia()
 app.use(pinia)
 
 const settings = useSettingStore()
+const localCache = useLocalToiletCacheStore()
+void localCache.hydrateFromIndexedDb()
 const PWA_UPDATED_KEY = "itp.pwa.updated";
 let updateServiceWorker: (reloadPage?: boolean) => Promise<void> = async () => undefined;
 

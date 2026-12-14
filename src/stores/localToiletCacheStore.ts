@@ -5,8 +5,10 @@ import {
     type RecordChangeKind,
     type RecordOrigin,
 } from "@/domain/toilet/recordState";
+import {idbDelete, idbGet, idbPut, STORE_LOCAL_CACHE} from "@/domain/storage/itpDb";
 
 const STORAGE_KEY = "itp.local.toilet-cache.v6";
+const IDB_ENTRIES_KEY = "entries";
 const CACHE_FORMAT = "itp.local.toilet-cache.v3";
 const LEGACY_CACHE_FORMAT = "itp.local.toilet-cache.v2";
 
@@ -87,13 +89,19 @@ function readCachedEntries(): LocalToiletCacheEntry[] {
     }
 }
 
+function serializePayload(entries: LocalToiletCacheEntry[]): LocalToiletCachePayload {
+    return JSON.parse(JSON.stringify({format: CACHE_FORMAT, entries})) as LocalToiletCachePayload;
+}
+
 function writeCachedEntries(entries: LocalToiletCacheEntry[]) {
+    const payload = serializePayload(entries);
+    void idbPut(STORE_LOCAL_CACHE, payload, IDB_ENTRIES_KEY);
     try {
-        const payload: LocalToiletCachePayload = {format: CACHE_FORMAT, entries};
         localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
         return true;
     } catch {
-        return false;
+        // IndexedDB handles >5MB payloads even if localStorage quota is exceeded.
+        return typeof indexedDB !== "undefined";
     }
 }
 
@@ -105,6 +113,8 @@ export const useLocalToiletCacheStore = defineStore("local.toilet.cache", {
     state: () => ({
         entries: readCachedEntries(),
         storageError: "",
+        storageBackend: (typeof indexedDB !== "undefined" ? "indexeddb" : "localStorage") as "indexeddb" | "localStorage",
+        hydrated: false,
     }),
     getters: {
         toilets: (state) => state.entries.map((entry) => entry.toilet),
@@ -114,6 +124,30 @@ export const useLocalToiletCacheStore = defineStore("local.toilet.cache", {
         metadataById: (state) => new Map(state.entries.map((entry) => [entry.toilet.id, entry.sync])),
     },
     actions: {
+        async hydrateFromIndexedDb() {
+            if (this.hydrated) return;
+            this.hydrated = true;
+            const stored = await idbGet<LocalToiletCachePayload>(STORE_LOCAL_CACHE, IDB_ENTRIES_KEY);
+            if (stored && stored.format === CACHE_FORMAT && Array.isArray(stored.entries) && stored.entries.length > 0) {
+                const normalized = stored.entries.map((entry) => ({
+                    ...entry,
+                    toilet: normalizeCachedToilet(entry.toilet),
+                }));
+                // Preserve any entries created in memory before hydration finished
+                const merged = new Map<string, LocalToiletCacheEntry>();
+                normalized.forEach((entry) => merged.set(entry.toilet.id, entry));
+                this.entries.forEach((entry) => {
+                    if (!merged.has(entry.toilet.id)) merged.set(entry.toilet.id, entry);
+                });
+                this.entries = [...merged.values()];
+                this.storageBackend = "indexeddb";
+                return;
+            }
+            if (this.entries.length > 0) {
+                const migrated = await idbPut(STORE_LOCAL_CACHE, serializePayload(this.entries), IDB_ENTRIES_KEY);
+                if (migrated) this.storageBackend = "indexeddb";
+            }
+        },
         commitEntries(entries: LocalToiletCacheEntry[]) {
             const previousEntries = this.entries;
             this.entries = entries;
@@ -245,6 +279,7 @@ export const useLocalToiletCacheStore = defineStore("local.toilet.cache", {
         clear() {
             this.entries = [];
             localStorage.removeItem(STORAGE_KEY);
+            void idbDelete(STORE_LOCAL_CACHE, IDB_ENTRIES_KEY);
             this.storageError = "";
         },
     },
