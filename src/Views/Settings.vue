@@ -72,6 +72,11 @@ const navigationProvider = computed({
   }
 });
 
+const contributionEndpoint = computed({
+  get: () => setting.contributionEndpoint,
+  set: (value: string) => setting.updateContributionEndpoint(value),
+});
+
 
 </script>
 
@@ -100,6 +105,14 @@ const navigationProvider = computed({
           <el-select v-model="navigationProvider" class="language-selector">
             <el-option v-for="item in NAVIGATION_PROVIDER_OPTIONS" :key="item.value" :label="item.label" :value="item.value"/>
           </el-select>
+
+          <el-text class="label">免账号 PR 中转地址（可选）</el-text>
+          <el-input
+              v-model="contributionEndpoint"
+              class="language-selector"
+              clearable
+              placeholder="可选：部署后的 Cloudflare Worker URL"
+          />
 
           <template v-if="isDebug">
             <el-text class="label">当前语言</el-text>

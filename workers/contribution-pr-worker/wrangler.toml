@@ -1,0 +1,8 @@
+name = "itp-contribution-pr-worker"
+main = "worker.ts"
+compatibility_date = "2026-01-01"
+
+[vars]
+GITHUB_REPO = "Angelkawaii2/InclusiveToiletProject"
+BASE_BRANCH = "dev"
+ALLOWED_ORIGIN = "*"

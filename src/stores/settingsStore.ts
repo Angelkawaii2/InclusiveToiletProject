@@ -11,6 +11,7 @@ export const SETTINGS_KEYS = {
     MAP_STYLE: "mapStyle",
     SHOW_MOCK_DATA: "showMockData",
     NAVIGATION_PROVIDER: "navigationProvider",
+    CONTRIBUTION_ENDPOINT: "contributionEndpoint",
 } as const;
 
 export type ThemeMode = "light" | "dark";
@@ -39,6 +40,7 @@ export const useSettingStore = defineStore("global.settings", {
         mapStyle: getMapStyle() as MapStyle,
         showMockData: localStorage.getItem(SETTINGS_KEYS.SHOW_MOCK_DATA) === "true",
         navigationProvider: getNavigationProvider(),
+        contributionEndpoint: localStorage.getItem(SETTINGS_KEYS.CONTRIBUTION_ENDPOINT) || "",
     }),
     actions: {
         updateDebugMode(isDebug: boolean) {
@@ -79,6 +81,10 @@ export const useSettingStore = defineStore("global.settings", {
         updateNavigationProvider(provider: NavigationProvider) {
             this.navigationProvider = provider;
             localStorage.setItem(SETTINGS_KEYS.NAVIGATION_PROVIDER, provider);
+        },
+        updateContributionEndpoint(url: string) {
+            this.contributionEndpoint = url.trim();
+            localStorage.setItem(SETTINGS_KEYS.CONTRIBUTION_ENDPOINT, this.contributionEndpoint);
         },
     },
 });
