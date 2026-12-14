@@ -164,12 +164,12 @@ export const useLocalToiletCacheStore = defineStore("local.toilet.cache", {
             const entry = this.entries.find((item) => item.toilet.id === id);
             const conflict = entry?.sync.conflict;
             if (!entry || !conflict) return false;
-            const nextEntries = this.entries.map((item) => item.toilet.id === id ? {
+            const nextEntries: LocalToiletCacheEntry[] = this.entries.map((item) => item.toilet.id === id ? {
                 ...item,
                 sync: {
                     baseUpdatedAt: conflict.sourceUpdatedAt,
                     origin: entry.sync.origin,
-                    changeKind: "modified",
+                    changeKind: "modified" as RecordChangeKind,
                 },
             } : item);
             return this.commitEntries(nextEntries);

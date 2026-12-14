@@ -3,7 +3,7 @@ import {fileURLToPath, URL} from 'node:url'
 import {defineConfig} from 'vite'
 import vue from '@vitejs/plugin-vue'
 import {VitePWA} from 'vite-plugin-pwa'
-import projectVersions from './project-versions.json'
+import projectVersions from './project-versions.json' with { type: 'json' }
 
 // https://vitejs.dev/config/
 export default defineConfig({

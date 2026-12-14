@@ -28,3 +28,8 @@ declare module "virtual:pwa-register" {
         onRegisterError?: (error: unknown) => void;
     }): (reloadPage?: boolean) => Promise<void>;
 }
+
+declare module "@/i18n/*.js" {
+    const messages: Record<string, unknown>;
+    export default messages;
+}

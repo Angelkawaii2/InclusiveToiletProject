@@ -61,7 +61,7 @@ updateServiceWorker = registerSW({
     },
 })
 
-const i18n = createI18n({
+const i18n = createI18n<[Record<string, unknown>], "zh-cn" | "en-us", false>({
     legacy: false,
     locale: settings.language,
     fallbackLocale: 'zh-cn',

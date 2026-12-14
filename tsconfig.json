@@ -4,7 +4,7 @@
       "@/*": ["./src/*"]
     },
     "target": "es2022",
-    "module": "es2020",
+    "module": "esnext",
     "lib": [
       "ES2022",
       "DOM",
@@ -15,7 +15,7 @@
     ],
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true
