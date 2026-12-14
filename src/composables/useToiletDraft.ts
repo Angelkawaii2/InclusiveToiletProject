@@ -5,6 +5,7 @@ import {
     type AccessRestriction,
     type CapturePreset,
     type FacilityKey,
+    type MediaAsset,
     type ToiletKind,
     type ToiletPlace,
 } from "@/domain/toilet/v6";
@@ -80,6 +81,7 @@ export interface ToiletDraft {
     isAlwaysOpen: boolean | null;
     openingText: string;
     newObservationText: string;
+    media: MediaAsset[];
 }
 
 export function useToiletDraft() {
@@ -108,6 +110,7 @@ export function useToiletDraft() {
         isAlwaysOpen: null,
         openingText: "",
         newObservationText: "",
+        media: [],
     });
 
     function resetForCreate() {
@@ -135,6 +138,7 @@ export function useToiletDraft() {
         draft.isAlwaysOpen = null;
         draft.openingText = "";
         draft.newObservationText = "";
+        draft.media = [];
     }
 
     function loadFromToilet(item: ToiletPlace, autoReviewOnEdit = false) {
@@ -166,6 +170,7 @@ export function useToiletDraft() {
         draft.isAlwaysOpen = item.openingHours?.isAlwaysOpen ?? null;
         draft.openingText = item.openingHours?.text || "";
         draft.newObservationText = "";
+        draft.media = (item.media || []).map((m) => ({...m}));
     }
 
     function rememberCaptureDefaults() {
@@ -281,7 +286,7 @@ export function useToiletDraft() {
                 isAlwaysOpen: draft.isAlwaysOpen,
                 text: draft.openingText.trim() || undefined,
             },
-            media: [],
+            media: draft.media.map((m) => ({...m})),
             observations: obsText
                 ? [{id: `${id}-obs-${now}`, text: obsText, rating: null, createdAt: now}]
                 : [],
@@ -334,6 +339,7 @@ export function useToiletDraft() {
             isAlwaysOpen: draft.isAlwaysOpen,
             text: draft.openingText.trim() || undefined,
         };
+        updated.media = draft.media.map((m) => ({...m}));
         const obsText = draft.newObservationText.trim();
         if (obsText) {
             updated.observations = [

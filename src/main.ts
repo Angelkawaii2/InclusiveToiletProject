@@ -16,6 +16,8 @@ import {registerSW} from "virtual:pwa-register";
 import {createPinia} from "pinia";
 import {useSettingStore} from "@/stores/settingsStore";
 import {useLocalToiletCacheStore} from "@/stores/localToiletCacheStore";
+import {useToiletDatasetStore} from "@/stores/toiletDatasetStore";
+import {drainOfflineGeocodeQueue} from "@/domain/geo/offlineGeocodeQueue";
 import {notifyError, notifySuccess} from "@/Utils/Notify";
 import {ElMessageBox} from "element-plus";
 
@@ -29,7 +31,33 @@ app.use(pinia)
 
 const settings = useSettingStore()
 const localCache = useLocalToiletCacheStore()
-void localCache.hydrateFromIndexedDb()
+const datasetStore = useToiletDatasetStore()
+
+function runOfflineGeocodeDrain() {
+    void drainOfflineGeocodeQueue((toiletId, address) => {
+        const existing = localCache.toilets.find((t) => t.id === toiletId) || datasetStore.getToiletById(toiletId);
+        if (!existing) return;
+        const updated = {
+            ...existing,
+            address: {
+                ...(existing.address || {}),
+                country: existing.address?.country || address.country,
+                province: existing.address?.province || address.province,
+                city: existing.address?.city || address.city,
+                description: existing.address?.description || address.description,
+            },
+            audit: {
+                ...existing.audit,
+                updatedAt: Date.now(),
+            },
+        };
+        localCache.updateToilet(updated);
+        datasetStore.updateToilet(updated);
+    });
+}
+
+void localCache.hydrateFromIndexedDb().then(() => runOfflineGeocodeDrain());
+window.addEventListener("online", runOfflineGeocodeDrain);
 const PWA_UPDATED_KEY = "itp.pwa.updated";
 let updateServiceWorker: (reloadPage?: boolean) => Promise<void> = async () => undefined;
 

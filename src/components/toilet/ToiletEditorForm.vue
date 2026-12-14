@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import {computed, nextTick, ref, watch} from "vue";
-import {Aim, Edit, Location, MagicStick, WarningFilled} from "@element-plus/icons-vue";
+import {Aim, Camera, Close, Edit, Location, MagicStick, Microphone, WarningFilled} from "@element-plus/icons-vue";
 import {ElMessage} from "element-plus";
 import {
   ACCESS_RESTRICTION_OPTIONS,
@@ -13,7 +13,9 @@ import {
 } from "@/domain/toilet/v6";
 import {findNearbyToilets, formatDistanceMeters} from "@/domain/geo/distance";
 import {reverseGeocode} from "@/domain/geo/reverseGeocode";
+import {processCaptureImage, resolveMediaUrl} from "@/domain/media/imageProcessor";
 import {useGeoLocation} from "@/composables/useGeoLocation";
+import {useVoiceInput} from "@/composables/useVoiceInput";
 import {useToiletDatasetStore} from "@/stores/toiletDatasetStore";
 import {useWorkspaceStore} from "@/stores/workspaceStore";
 import type {ToiletDraft} from "@/composables/useToiletDraft";
@@ -41,12 +43,77 @@ const emit = defineEmits<{
 const dataset = useToiletDatasetStore();
 const workspace = useWorkspaceStore();
 const {isLocating, locate} = useGeoLocation();
+const voice = useVoiceInput();
 
 const mapRef = ref<InstanceType<typeof ToiletMap> | null>(null);
 const crosshairPick = ref(false);
 const naturalInput = ref("");
 const isGeocoding = ref(false);
+const isProcessingPhoto = ref(false);
+const resolvedMediaUrls = ref<Record<string, string>>({});
 let geocodeToken = 0;
+
+async function syncMediaPreviews() {
+  const next: Record<string, string> = {...resolvedMediaUrls.value};
+  for (const item of props.draft.media) {
+    if (!next[item.url]) {
+      const resolved = await resolveMediaUrl(item.url);
+      if (resolved) next[item.url] = resolved;
+    }
+  }
+  resolvedMediaUrls.value = next;
+}
+
+watch(() => props.draft.media.map((m) => m.url).join("|"), () => {
+  void syncMediaPreviews();
+}, {immediate: true});
+
+async function handlePhotoUpload(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const files = Array.from(input.files || []);
+  if (files.length === 0) return;
+  isProcessingPhoto.value = true;
+  try {
+    let added = 0;
+    for (const file of files.slice(0, 6)) {
+      const processed = await processCaptureImage(file);
+      if (!props.draft.media.some((m) => m.id === processed.asset.id)) {
+        props.draft.media.push(processed.asset);
+        added += 1;
+      }
+    }
+    await syncMediaPreviews();
+    if (added > 0) ElMessage.success(`已压缩并离线暂存 ${added} 张现场照片（已剥离 EXIF）`);
+  } catch {
+    ElMessage.error("照片处理失败，请重试");
+  } finally {
+    isProcessingPhoto.value = false;
+    input.value = "";
+  }
+}
+
+function removePhoto(index: number) {
+  props.draft.media.splice(index, 1);
+}
+
+function toggleVoiceInput() {
+  if (voice.isListening.value) {
+    voice.stop();
+    return;
+  }
+  const started = voice.start({
+    onInterim(text) {
+      naturalInput.value = text;
+    },
+    onFinal(text) {
+      naturalInput.value = text;
+      handleApplyNaturalInput();
+    },
+  });
+  if (!started && voice.errorMessage.value) {
+    ElMessage.warning(voice.errorMessage.value);
+  }
+}
 
 const nearbyDuplicates = computed(() => {
   if (!props.hasCapturedLocation && props.mode === "create") return [];
@@ -182,6 +249,16 @@ defineExpose({
             <el-icon><MagicStick /></el-icon>
           </template>
         </el-input>
+        <el-button
+            v-if="voice.isSupported"
+            :type="voice.isListening.value ? 'danger' : 'default'"
+            plain
+            :title="voice.isListening.value ? '点击停止语音识别' : '语音口述自动预填'"
+            @click="toggleVoiceInput"
+        >
+          <el-icon><Microphone /></el-icon>
+          {{ voice.isListening.value ? '聆听中…' : '语音' }}
+        </el-button>
         <el-button type="primary" plain :disabled="!naturalInput.trim()" @click="handleApplyNaturalInput">
           智能预填
         </el-button>
@@ -329,6 +406,31 @@ defineExpose({
           >
             {{ getFacilityStatePrefix(draft.facilities[facility.key]) }}{{ facility.shortLabel }}
           </button>
+        </div>
+      </el-form-item>
+
+      <!-- Photo capture & offline preview (useful in both quick capture and Review/Edit) -->
+      <el-form-item label="现场照片草稿（端侧压缩为 WebP 并清除 EXIF，离线存 IndexedDB，方便 Review 看图补全）">
+        <div class="photo-strip">
+          <label class="photo-upload-btn" :class="{disabled: isProcessingPhoto}">
+            <el-icon><Camera /></el-icon>
+            <span>{{ isProcessingPhoto ? '压缩中…' : '拍照 / 选图' }}</span>
+            <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                multiple
+                :disabled="isProcessingPhoto"
+                @change="handlePhotoUpload"
+            />
+          </label>
+          <div v-for="(item, idx) in draft.media" :key="item.id" class="photo-thumb">
+            <img v-if="resolvedMediaUrls[item.url]" :src="resolvedMediaUrls[item.url]" :alt="item.caption || '现场照片'"/>
+            <span v-else class="photo-placeholder">加载中</span>
+            <button type="button" class="photo-remove" title="移除照片" @click="removePhoto(idx)">
+              <el-icon><Close /></el-icon>
+            </button>
+          </div>
         </div>
       </el-form-item>
 
@@ -569,6 +671,79 @@ defineExpose({
   background: rgba(220, 38, 38, 0.1);
   color: #b91c1c;
   text-decoration: line-through;
+}
+
+.photo-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.photo-upload-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 84px;
+  height: 84px;
+  border: 1px dashed var(--itp-border-strong);
+  border-radius: 8px;
+  background: var(--itp-surface-soft);
+  color: var(--itp-text-muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.photo-upload-btn:hover {
+  border-color: var(--el-color-primary);
+  color: var(--el-color-primary);
+}
+
+.photo-upload-btn input {
+  display: none;
+}
+
+.photo-thumb {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--itp-border);
+  background: var(--itp-surface-soft);
+}
+
+.photo-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.photo-placeholder {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  font-size: 11px;
+  color: var(--itp-text-muted);
+}
+
+.photo-remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.72);
+  color: #fff;
+  cursor: pointer;
+  padding: 0;
 }
 
 @media (max-width: 760px) {

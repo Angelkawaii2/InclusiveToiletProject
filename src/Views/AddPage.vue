@@ -4,6 +4,7 @@ import {Check, Delete, Download, RefreshLeft} from "@element-plus/icons-vue";
 import {ElMessage, ElNotification} from "element-plus";
 import {buildLocalExportBundle, createLocalExportFilename} from "@/domain/toilet/v6";
 import {getCurrentLocationCache} from "@/domain/geo/currentLocation";
+import {queueOfflineGeocode} from "@/domain/geo/offlineGeocodeQueue";
 import {useLocalToiletCacheStore} from "@/stores/localToiletCacheStore";
 import {useToiletDatasetStore} from "@/stores/toiletDatasetStore";
 import {useWorkspaceStore} from "@/stores/workspaceStore";
@@ -96,6 +97,9 @@ function saveRecordToBrowser() {
   // Sync immediately into active dataset so the new point shows up on the homepage map & list
   dataset.updateToilet(record);
   dataset.updateRecordOrigin(record.id, "localCreate");
+  if (!record.address?.description) {
+    void queueOfflineGeocode(record.id, record.location.lat, record.location.lon);
+  }
   workspace.selectToilet(record);
   rememberCaptureDefaults();
   handleReset();
