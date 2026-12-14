@@ -18,6 +18,7 @@
     "generate:mock-data": "node scripts/generate-mock-v6-data.mjs",
     "import:official-data": "node scripts/import-official-toilet-data.mjs",
     "dedupe:data": "node scripts/deduplicate-regions.mjs",
+    "validate:data": "node scripts/validate-data.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
