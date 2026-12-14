@@ -42,6 +42,7 @@ export default defineConfig({
             workbox: {
                 maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
                 globPatterns: ['**/*.{js,css,html,ico,png,svg,json,webmanifest}'],
+                globIgnores: ['data/regions/*.json', 'mock-data/regions/*.json'],
                 runtimeCaching: [
                     {
                         urlPattern: ({url}) => url.pathname.includes('/data/') || url.pathname.includes('/mock-data/'),

@@ -126,7 +126,7 @@ function selectToilet(item: ToiletPlace) {
 
 function selectMapPoint(id: string) {
   const item = dataset.getToiletById(id);
-  if (item) selectToilet(item);
+  if (item) viewDetails(item);
 }
 
 function handleClusterOverlap(ids: string[]) {

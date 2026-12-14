@@ -1,5 +1,6 @@
 import {describe, expect, it} from "vitest";
 import {createToiletSearchIndex} from "@/domain/toilet/v6/searchIndex";
+import {matchesToiletKinds} from "@/composables/useToiletQuery";
 import type {ToiletPlace} from "@/domain/toilet/v6";
 
 const sample: ToiletPlace = {
@@ -32,5 +33,15 @@ describe("createToiletSearchIndex", () => {
         expect(index.matches("t-1", "静安寺 轮椅坡道 24小时")).toBe(true);
         expect(index.matches("t-1", "允许停车")).toBe(false);
         expect(index.matches("t-1", "静安寺 不存在的词")).toBe(false);
+    });
+});
+
+describe("matchesToiletKinds", () => {
+    it("matches allGender toilets whenever filtering for male or female", () => {
+        expect(matchesToiletKinds(["allGender", "familyAccessible"], ["male"])).toBe(true);
+        expect(matchesToiletKinds(["allGender", "familyAccessible"], ["female"])).toBe(true);
+        expect(matchesToiletKinds(["allGender"], ["allGender"])).toBe(true);
+        expect(matchesToiletKinds(["male"], ["female"])).toBe(false);
+        expect(matchesToiletKinds(["female"], ["male"])).toBe(false);
     });
 });

@@ -20,6 +20,15 @@ function matchesTriState(value: boolean | null | undefined, filter: TriStateFilt
     return filter === "yes" ? value === true : value === false;
 }
 
+export function matchesToiletKinds(itemKinds: ToiletKind[], selectedKinds: ToiletKind[]): boolean {
+    if (selectedKinds.length === 0) return true;
+    return selectedKinds.some((kind) => {
+        if (itemKinds.includes(kind)) return true;
+        if ((kind === "male" || kind === "female") && itemKinds.includes("allGender")) return true;
+        return false;
+    });
+}
+
 export function useToiletQuery(userLocation: Ref<LatLon | null>) {
     const dataset = useToiletDatasetStore();
     const localCache = useLocalToiletCacheStore();
@@ -140,7 +149,7 @@ export function useToiletQuery(userLocation: Ref<LatLon | null>) {
 
         return dataset.toilets.filter((item) => {
             if (q && !index.matches(item.id, q)) return false;
-            if (selectedKinds.value.length > 0 && !selectedKinds.value.some((kind) => item.kinds.includes(kind))) return false;
+            if (!matchesToiletKinds(item.kinds, selectedKinds.value)) return false;
             if (selectedRestrictions.value.length > 0 && !selectedRestrictions.value.includes(item.access.restriction)) return false;
             if (activeFilter.value !== "all" && (activeFilter.value === "active" ? !item.isActive : item.isActive)) return false;
             if (!matchesTriState(item.accessibility.hasAccessibleToilet, accessibleFilter.value)) return false;
