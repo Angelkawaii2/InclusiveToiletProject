@@ -85,6 +85,11 @@ const selectedCachedRecords = computed(() => localCache.toilets.filter((item) =>
 const conflictCount = computed(() => localCache.conflictCount);
 const kindLabels = new Map(TOILET_KIND_OPTIONS.map((item) => [item.value, item.label]));
 
+function formatDateShort(ts?: number) {
+  if (!ts || !Number.isFinite(ts)) return "";
+  return new Date(ts).toLocaleDateString("zh-CN", {year: "numeric", month: "2-digit", day: "2-digit"});
+}
+
 function formatDistance(record: ToiletPlace) {
   if (!currentLocation.value) return "";
   return formatDistanceMeters(distanceInMeters(currentLocation.value, record.location));
@@ -373,6 +378,9 @@ function exportCachedRecords(records: ToiletPlace[]) {
             <el-tag v-if="record.accessibility.hasAccessibleToilet" size="small" type="success">无障碍</el-tag>
             <el-tag v-if="record.facilities.parkingAllowed" size="small" type="info">允许停车</el-tag>
             <span v-if="currentLocation">{{ formatDistance(record) }}</span>
+            <span v-if="record.audit.sourceUpdatedAt">源 {{ formatDateShort(record.audit.sourceUpdatedAt) }}</span>
+            <span v-if="record.audit.importedAt">导 {{ formatDateShort(record.audit.importedAt) }}</span>
+            <span>更 {{ formatDateShort(record.audit.updatedAt) }}</span>
             <span>{{ record.location.lat.toFixed(5) }}, {{ record.location.lon.toFixed(5) }}</span>
           </div>
         </div>

@@ -51,5 +51,7 @@ export function isV6ToiletPlace(value: unknown): value is ToiletPlace {
     if (!isNullableBoolean(value.accessibility.isLocked)) return false;
     if (!isObject(value.audit)) return false;
     if (value.audit.isMock !== undefined && typeof value.audit.isMock !== "boolean") return false;
+    if (value.audit.sourceUpdatedAt !== undefined && typeof value.audit.sourceUpdatedAt !== "number") return false;
+    if (value.audit.importedAt !== undefined && typeof value.audit.importedAt !== "number") return false;
     return typeof value.audit.createdAt === "number" && typeof value.audit.updatedAt === "number";
 }

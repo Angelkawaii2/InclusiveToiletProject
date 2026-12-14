@@ -34,6 +34,28 @@ const knownFacilities = computed(() => {
       .filter((item) => item.value !== null);
 });
 
+function formatDate(ts?: number) {
+  if (!ts || !Number.isFinite(ts)) return "未知";
+  return new Date(ts).toLocaleDateString("zh-CN", {year: "numeric", month: "2-digit", day: "2-digit"});
+}
+
+function formatDateTime(ts?: number) {
+  if (!ts || !Number.isFinite(ts)) return "未知";
+  return new Date(ts).toLocaleString("zh-CN");
+}
+
+const freshnessWarning = computed(() => {
+  const item = props.toilet;
+  if (!item || item.audit.reviewed) return "";
+  const refTs = item.audit.sourceUpdatedAt ?? item.audit.updatedAt;
+  if (!refTs) return "该记录尚未经过人工核验，现场情况可能已有变化。";
+  const ageDays = Math.floor((Date.now() - refTs) / 86_400_000);
+  if (ageDays >= 365) {
+    const years = (ageDays / 365).toFixed(1);
+    return `数据源时间为 ${formatDate(refTs)}（距今约 ${years} 年），尚未人工核验，请以现场为准。`;
+  }
+  return "该记录为导入/采集数据，尚未经过人工核验。";
+});
 function formatBoolean(value: boolean | null | undefined, yes = "是", no = "否") {
   if (value === null || value === undefined) return "未知";
   return value ? yes : no;
@@ -177,11 +199,35 @@ function formatAddress(item: ToiletPlace | null) {
       </section>
 
       <section class="detail-section">
-        <h4>维护信息</h4>
+        <h4>数据时效与来源</h4>
+        <el-alert
+            v-if="freshnessWarning"
+            :title="freshnessWarning"
+            type="warning"
+            show-icon
+            :closable="false"
+            style="margin-bottom: 10px;"
+        />
         <dl>
           <div>
+            <dt>人工核验</dt>
+            <dd>
+              <el-tag :type="toilet.audit.reviewed ? 'success' : 'warning'" size="small">
+                {{ toilet.audit.reviewed ? "已人工核验" : "未核验" }}
+              </el-tag>
+            </dd>
+          </div>
+          <div v-if="toilet.audit.sourceUpdatedAt">
+            <dt>数据源时间</dt>
+            <dd>{{ formatDate(toilet.audit.sourceUpdatedAt) }}</dd>
+          </div>
+          <div v-if="toilet.audit.importedAt">
+            <dt>导入时间</dt>
+            <dd>{{ formatDateTime(toilet.audit.importedAt) }}</dd>
+          </div>
+          <div>
             <dt>最近更新</dt>
-            <dd>{{ new Date(toilet.audit.updatedAt).toLocaleString() }}</dd>
+            <dd>{{ formatDateTime(toilet.audit.updatedAt) }}</dd>
           </div>
           <div v-if="toilet.audit.source">
             <dt>数据来源</dt>

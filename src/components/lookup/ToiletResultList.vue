@@ -45,6 +45,20 @@ function getDistanceText(id: string) {
   return formatDistanceMeters(props.distanceById.get(id));
 }
 
+function formatShortDate(ts?: number) {
+  if (!ts || !Number.isFinite(ts)) return "";
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function formatFreshnessSummary(item: ToiletPlace) {
+  const parts: string[] = [];
+  if (item.audit.sourceUpdatedAt) parts.push(`源 ${formatShortDate(item.audit.sourceUpdatedAt)}`);
+  if (item.audit.importedAt) parts.push(`导 ${formatShortDate(item.audit.importedAt)}`);
+  parts.push(`更 ${formatShortDate(item.audit.updatedAt)}`);
+  return parts.join(" · ");
+}
+
 watch(() => props.selectedId, async (id) => {
   if (!id || !listContainer.value) return;
   await nextTick();
@@ -85,6 +99,7 @@ watch(() => props.selectedId, async (id) => {
       </div>
 
       <p class="address">{{ formatAddress(item) }}</p>
+      <p class="freshness-meta">{{ formatFreshnessSummary(item) }}</p>
 
       <div class="item-actions">
         <el-button size="small" @click.stop="emit('view', item)">
@@ -180,6 +195,13 @@ watch(() => props.selectedId, async (id) => {
   color: var(--itp-text-muted);
   font-size: 12px;
   line-height: 1.4;
+}
+
+.freshness-meta {
+  margin: 0;
+  color: var(--itp-text-muted);
+  font-size: 11px;
+  opacity: 0.85;
 }
 
 .item-actions {

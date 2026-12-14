@@ -16,7 +16,9 @@ if (!existsSync(sourceRoot)) {
 const projectVersions = JSON.parse(readFileSync(resolve("project-versions.json"), "utf8"));
 const outputRoot = resolve("public/data");
 const outputRegionsRoot = resolve(outputRoot, "regions");
-const importTimestamp = Date.parse("2024-09-12T00:00:00+08:00");
+const importTimestamp = Date.now();
+const PUDONG_SOURCE_TS = Date.parse("2024-09-12T00:00:00+08:00");
+const SHENZHEN_SOURCE_TS = Date.parse("2023-05-15T00:00:00+08:00");
 
 function readJson(relativePath) {
     return JSON.parse(readFileSync(resolve(sourceRoot, relativePath), "utf8"));
@@ -94,7 +96,8 @@ function coordinatePair(value) {
     return {lat, lon};
 }
 
-function baseRecord({id, name, location, address, updatedAt, source, kinds = ["other"], isActive = true, facilities = {}, accessibility = {}, openingHours, externalIds = {}, aliases = []}) {
+function baseRecord({id, name, location, address, updatedAt, sourceUpdatedAt, source, kinds = ["other"], isActive = true, facilities = {}, accessibility = {}, openingHours, externalIds = {}, aliases = []}) {
+    const resolvedSourceUpdatedAt = sourceUpdatedAt ?? updatedAt;
     return {
         id,
         version: projectVersions.dataVersion,
@@ -119,8 +122,10 @@ function baseRecord({id, name, location, address, updatedAt, source, kinds = ["o
         ...(openingHours ? {openingHours} : {}),
         externalIds,
         audit: {
-            createdAt: updatedAt,
-            updatedAt,
+            createdAt: resolvedSourceUpdatedAt,
+            updatedAt: resolvedSourceUpdatedAt,
+            sourceUpdatedAt: resolvedSourceUpdatedAt,
+            importedAt: importTimestamp,
             reviewed: false,
             source,
         },
@@ -143,7 +148,8 @@ function buildPudongRegion() {
                 name: row["名称"],
                 location,
                 address: {country: "中国", province: "上海市", city: "上海市", description: "浦东新区"},
-                updatedAt: importTimestamp,
+                updatedAt: PUDONG_SOURCE_TS,
+                sourceUpdatedAt: PUDONG_SOURCE_TS,
                 source: "shanghai-pudong-public-toilet",
                 externalIds: {sourceId: sequence, sourceCategory: cleanText(row["地图分类"])},
             })];
@@ -207,7 +213,8 @@ function buildShenzhenRegion() {
                 name: row.NAME,
                 location,
                 address: {country: "中国", province: "广东省", city: "深圳市", description: cleanText(row.ADDRESS) || undefined},
-                updatedAt: importTimestamp,
+                updatedAt: SHENZHEN_SOURCE_TS,
+                sourceUpdatedAt: SHENZHEN_SOURCE_TS,
                 source: "shenzhen-public-toilet-20230515",
                 kinds: hasThirdToilet ? ["familyAccessible"] : ["other"],
                 facilities: hasBabyCare === null ? {} : {babyCare: hasBabyCare},

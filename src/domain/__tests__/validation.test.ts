@@ -37,5 +37,23 @@ describe("v6 validation and legacy import", () => {
         expect(res.toilets).toHaveLength(1);
         expect(res.toilets[0].kinds).toEqual(["male", "familyAccessible"]);
         expect(res.toilets[0].audit.reviewed).toBe(false);
+        expect(typeof res.toilets[0].audit.importedAt).toBe("number");
+    });
+
+    it("validates sourceUpdatedAt and importedAt timestamps on audit metadata", () => {
+        const base = {
+            id: "v6-2",
+            version: "v0.6.0.20260708",
+            name: "时效测试公厕",
+            isActive: true,
+            location: {lat: 31.23, lon: 121.47, alt: null, accuracy: null, coordinateSystem: "wgs84"},
+            kinds: ["allGender"],
+            access: {restriction: "public"},
+            facilities: {},
+            accessibility: {hasAccessibleToilet: true, isSeparateStall: true, isLocked: false},
+            audit: {createdAt: 1000, updatedAt: 2000, sourceUpdatedAt: 1500, importedAt: 2500, reviewed: false},
+        };
+        expect(isV6ToiletPlace(base)).toBe(true);
+        expect(isV6ToiletPlace({...base, audit: {...base.audit, importedAt: "bad"}})).toBe(false);
     });
 });

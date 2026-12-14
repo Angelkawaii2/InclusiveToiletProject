@@ -35,6 +35,8 @@ export interface AuditMetadata {
     createdAt: number;
     updatedAt: number;
     reviewed: boolean;
+    sourceUpdatedAt?: number;
+    importedAt?: number;
     createdBy?: string;
     updatedBy?: string;
     source?: string;

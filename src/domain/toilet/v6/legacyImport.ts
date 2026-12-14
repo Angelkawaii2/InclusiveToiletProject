@@ -50,7 +50,8 @@ function isLegacyBathroom(value: unknown): value is LegacyBathroom {
 
 function convertLegacyBathroomToV6(item: LegacyBathroom): ToiletPlace | null {
     if (typeof item.loc?.lat !== "number" || typeof item.loc?.lon !== "number") return null;
-    const updatedAt = item.lastUpdateAt || Date.now();
+    const now = Date.now();
+    const updatedAt = item.lastUpdateAt || now;
     return {
         id: `legacy-preview-${item.name || crypto.randomUUID()}`,
         version: DATA_VERSION,
@@ -84,6 +85,8 @@ function convertLegacyBathroomToV6(item: LegacyBathroom): ToiletPlace | null {
         audit: {
             createdAt: updatedAt,
             updatedAt,
+            sourceUpdatedAt: item.lastUpdateAt || undefined,
+            importedAt: now,
             reviewed: false,
             source: "legacy-import-preview",
         },
@@ -100,10 +103,13 @@ export function normalizeImportedToilets(input: unknown): ImportResult {
             ? {...item, kinds: normalizeToiletKinds((item as {kinds?: unknown}).kinds)}
             : item;
         if (isV6ToiletPlace(normalizedItem)) {
+            const importTime = Date.now();
             toilets.push({
                 ...normalizedItem,
                 audit: {
                     ...normalizedItem.audit,
+                    sourceUpdatedAt: normalizedItem.audit.sourceUpdatedAt ?? normalizedItem.audit.updatedAt,
+                    importedAt: normalizedItem.audit.importedAt ?? importTime,
                     reviewed: normalizedItem.audit.reviewed ?? false,
                 },
             });
