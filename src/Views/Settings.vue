@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import {computed, ref} from "vue";
 import {type MapStyle, useSettingStore} from "@/stores/settingsStore";
+import {NAVIGATION_PROVIDER_OPTIONS, type NavigationProvider} from "@/domain/geo/navigation";
 import {notifySuccess} from "@/Utils/Notify";
 
 const setting = useSettingStore();
@@ -61,6 +62,16 @@ const mapStyle = computed({
   }
 });
 
+const navigationProvider = computed({
+  get: () => setting.navigationProvider,
+  set: (value: NavigationProvider) => {
+    if (setting.navigationProvider === value) return;
+    setting.updateNavigationProvider(value);
+    const label = NAVIGATION_PROVIDER_OPTIONS.find((item) => item.value === value)?.label || value;
+    notifySuccess(`默认导航地图已切换为：${label}`);
+  }
+});
+
 
 </script>
 
@@ -84,6 +95,11 @@ const mapStyle = computed({
 
           <el-text class="label">显示 Mock 模拟数据</el-text>
           <el-switch v-model="showMockData" active-text="显示" inactive-text="隐藏"/>
+
+          <el-text class="label">默认导航应用</el-text>
+          <el-select v-model="navigationProvider" class="language-selector">
+            <el-option v-for="item in NAVIGATION_PROVIDER_OPTIONS" :key="item.value" :label="item.label" :value="item.value"/>
+          </el-select>
 
           <template v-if="isDebug">
             <el-text class="label">当前语言</el-text>

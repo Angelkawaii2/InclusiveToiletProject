@@ -7,10 +7,12 @@ import {buildLocalExportBundle, createLocalExportFilename, TOILET_KIND_OPTIONS} 
 import {useLocalToiletCacheStore} from "@/stores/localToiletCacheStore";
 import {useToiletDatasetStore} from "@/stores/toiletDatasetStore";
 import {useWorkspaceStore} from "@/stores/workspaceStore";
+import {useSettingStore} from "@/stores/settingsStore";
 import {downloadJsonFile} from "@/Utils/downloadJson";
 import {reverseGeocode} from "@/domain/geo/reverseGeocode";
-import {getLocationPermissionState} from "@/domain/geo/locationPermission";
-import {requestCurrentLocation} from "@/domain/geo/currentLocation";
+import {distanceInMeters, formatDistanceMeters} from "@/domain/geo/distance";
+import {openNavigation} from "@/domain/geo/navigation";
+import {useGeoLocation} from "@/composables/useGeoLocation";
 import EditPage from "@/Views/EditPage.vue";
 
 type QueueFilter = "pending" | "reviewed" | "conflict" | "all";
@@ -19,11 +21,12 @@ type QueueSort = "updated" | "nearest";
 const localCache = useLocalToiletCacheStore();
 const dataset = useToiletDatasetStore();
 const workspace = useWorkspaceStore();
+const settings = useSettingStore();
+const {isLocating, locate} = useGeoLocation();
 const queueFilter = ref<QueueFilter>("pending");
 const queueSort = ref<QueueSort>("updated");
 const selectedIds = ref<string[]>([]);
 const currentLocation = ref<{lat: number; lon: number} | null>(null);
-const isLocating = ref(false);
 const reverseGeocodingId = ref("");
 const pipelineVisible = ref(false);
 const pipelineIds = ref<string[]>([]);
@@ -62,7 +65,7 @@ const filteredRecords = computed(() => allRecords.value.filter((item) => {
 
 const visibleRecords = computed(() => {
   if (queueSort.value === "updated" || !currentLocation.value) return filteredRecords.value;
-  return [...filteredRecords.value].sort((a, b) => distanceInMeters(currentLocation.value!, a) - distanceInMeters(currentLocation.value!, b));
+  return [...filteredRecords.value].sort((a, b) => distanceInMeters(currentLocation.value!, a.location) - distanceInMeters(currentLocation.value!, b.location));
 });
 const displayedRecords = computed(() => visibleRecords.value.slice(0, MAX_VISIBLE_RECORDS));
 
@@ -82,59 +85,24 @@ const selectedCachedRecords = computed(() => localCache.toilets.filter((item) =>
 const conflictCount = computed(() => localCache.conflictCount);
 const kindLabels = new Map(TOILET_KIND_OPTIONS.map((item) => [item.value, item.label]));
 
-function distanceInMeters(origin: {lat: number; lon: number}, record: ToiletPlace) {
-  const radius = 6371000;
-  const toRadians = (value: number) => value * Math.PI / 180;
-  const dLat = toRadians(record.location.lat - origin.lat);
-  const dLon = toRadians(record.location.lon - origin.lon);
-  const originLat = toRadians(origin.lat);
-  const recordLat = toRadians(record.location.lat);
-  const value = Math.sin(dLat / 2) ** 2
-      + Math.cos(originLat) * Math.cos(recordLat) * Math.sin(dLon / 2) ** 2;
-  return 2 * radius * Math.asin(Math.sqrt(value));
-}
-
 function formatDistance(record: ToiletPlace) {
   if (!currentLocation.value) return "";
-  const meters = distanceInMeters(currentLocation.value, record);
-  return meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters)} m`;
+  return formatDistanceMeters(distanceInMeters(currentLocation.value, record.location));
 }
 
 async function getCurrentLocation(): Promise<{lat: number; lon: number} | null> {
-  if (!navigator.geolocation) {
-    ElMessage.error("当前浏览器不支持定位，请使用支持位置权限的浏览器");
-    return null;
-  }
-  const permissionState = await getLocationPermissionState();
-  if (permissionState === "denied") {
-    ElMessage.error("定位权限未开启，请在浏览器或系统设置中允许访问位置后重试");
-    return null;
-  }
-  if (permissionState === "prompt") ElMessage.info("请在浏览器授权弹窗中允许使用当前位置");
-  isLocating.value = true;
-  const location = await requestCurrentLocation();
-  isLocating.value = false;
-  if (!location) {
-    ElMessage.error("定位失败，请在浏览器设置中重新开启位置权限后重试");
-    return null;
-  }
+  const location = await locate({reason: "待 Review 定位"});
+  if (!location) return null;
   currentLocation.value = {lat: location.lat, lon: location.lon};
   return currentLocation.value;
 }
 
 function navigateToRecord(record: ToiletPlace) {
   void getCurrentLocation().then((origin) => {
-    if (!origin) return;
-    const destination = `${record.location.lat},${record.location.lon}`;
-    const label = encodeURIComponent(record.name || "卫生间");
-    const geoUrl = `geo:${destination}?q=${destination}(${label})`;
-    const fallbackUrl = `https://maps.apple.com/?saddr=${origin.lat},${origin.lon}&daddr=${destination}&dirflg=d&q=${label}`;
-    const openedAt = Date.now();
-    window.location.href = geoUrl;
-    window.setTimeout(() => {
-      if (document.hidden || Date.now() - openedAt > 1600) return;
-      window.open(fallbackUrl, "_blank", "noopener,noreferrer");
-    }, 700);
+    openNavigation(
+        {lat: record.location.lat, lon: record.location.lon, name: record.name},
+        {provider: settings.navigationProvider, origin}
+    );
   });
 }
 

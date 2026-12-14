@@ -1,4 +1,5 @@
 import {defineStore} from "pinia";
+import type {NavigationProvider} from "@/domain/geo/navigation";
 
 export const SETTINGS_KEYS = {
     IS_DEBUG: "isDebug",
@@ -9,14 +10,22 @@ export const SETTINGS_KEYS = {
     AUTO_REFRESH_GPS: "autoRefreshGps",
     MAP_STYLE: "mapStyle",
     SHOW_MOCK_DATA: "showMockData",
+    NAVIGATION_PROVIDER: "navigationProvider",
 } as const;
 
 export type ThemeMode = "light" | "dark";
 export type MapStyle = "mono" | "light" | "dark";
 
+const VALID_NAV_PROVIDERS: NavigationProvider[] = ["system", "amap", "baidu", "tencent", "apple", "osm"];
+
 function getMapStyle() {
     const stored = localStorage.getItem(SETTINGS_KEYS.MAP_STYLE);
     return stored === "light" || stored === "dark" || stored === "mono" ? stored : "mono";
+}
+
+function getNavigationProvider(): NavigationProvider {
+    const stored = localStorage.getItem(SETTINGS_KEYS.NAVIGATION_PROVIDER) as NavigationProvider | null;
+    return stored && VALID_NAV_PROVIDERS.includes(stored) ? stored : "system";
 }
 
 export const useSettingStore = defineStore("global.settings", {
@@ -29,6 +38,7 @@ export const useSettingStore = defineStore("global.settings", {
         autoRefreshGps: localStorage.getItem(SETTINGS_KEYS.AUTO_REFRESH_GPS) === "true",
         mapStyle: getMapStyle() as MapStyle,
         showMockData: localStorage.getItem(SETTINGS_KEYS.SHOW_MOCK_DATA) === "true",
+        navigationProvider: getNavigationProvider(),
     }),
     actions: {
         updateDebugMode(isDebug: boolean) {
@@ -65,6 +75,10 @@ export const useSettingStore = defineStore("global.settings", {
         updateShowMockData(showMockData: boolean) {
             this.showMockData = showMockData;
             localStorage.setItem(SETTINGS_KEYS.SHOW_MOCK_DATA, String(showMockData));
+        },
+        updateNavigationProvider(provider: NavigationProvider) {
+            this.navigationProvider = provider;
+            localStorage.setItem(SETTINGS_KEYS.NAVIGATION_PROVIDER, provider);
         },
     },
 });
