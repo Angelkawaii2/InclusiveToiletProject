@@ -1,6 +1,6 @@
 <script lang="ts" setup>
-import {computed} from "vue";
-import {Edit, Position} from "@element-plus/icons-vue";
+import {computed, ref, watch} from "vue";
+import {Check, Close, Edit, Position} from "@element-plus/icons-vue";
 import {
   ACCESS_RESTRICTION_LABEL_MAP,
   FACILITY_OPTIONS,
@@ -11,6 +11,15 @@ import {
 } from "@/domain/toilet/v6";
 import {NAVIGATION_PROVIDER_OPTIONS, type NavigationProvider} from "@/domain/geo/navigation";
 import {formatDistanceMeters} from "@/domain/geo/distance";
+import {resolveMediaUrl} from "@/domain/media/imageProcessor";
+
+export type QuickPatchAction =
+  | { type: "verify" }
+  | { type: "deprecate" }
+  | { type: "toggleAccessible" }
+  | { type: "toggleAlwaysOpen" }
+  | { type: "toggleUnlocked" }
+  | { type: "toggleParking" };
 
 const props = defineProps<{
   visible: boolean;
@@ -22,7 +31,23 @@ const emit = defineEmits<{
   "update:visible": [value: boolean];
   navigate: [toilet: ToiletPlace, provider?: NavigationProvider];
   edit: [toilet: ToiletPlace];
+  quickPatch: [toilet: ToiletPlace, action: QuickPatchAction];
 }>();
+
+const resolvedPhotos = ref<Record<string, string>>({});
+
+watch(() => props.toilet?.media?.map((m) => m.url).join("|") || "", async () => {
+  const media = props.toilet?.media || [];
+  if (media.length === 0) return;
+  const next: Record<string, string> = {...resolvedPhotos.value};
+  for (const item of media) {
+    if (!next[item.url]) {
+      const resolved = await resolveMediaUrl(item.url);
+      if (resolved) next[item.url] = resolved;
+    }
+  }
+  resolvedPhotos.value = next;
+}, {immediate: true});
 
 const knownFacilities = computed(() => {
   if (!props.toilet) return [];
@@ -120,6 +145,82 @@ function formatAddress(item: ToiletPlace | null) {
         <p v-if="toilet.aliases?.length" class="aliases-line">
           别名：{{ toilet.aliases.join(" / ") }}
         </p>
+      </section>
+
+      <section class="quick-feedback-card">
+        <div class="quick-feedback-header">
+          <strong>路过 1 秒打卡 / 快速纠错</strong>
+          <span>修改会保存到本地并可一键贡献给社区</span>
+        </div>
+        <div class="quick-feedback-primary">
+          <el-button
+              size="small"
+              :type="toilet.audit.reviewed && toilet.isActive ? 'success' : 'primary'"
+              @click="emit('quickPatch', toilet, {type: 'verify'})"
+          >
+            <el-icon><Check /></el-icon>
+            {{ toilet.audit.reviewed && toilet.isActive ? "已确认可用" : "现场确认可用" }}
+          </el-button>
+          <el-button
+              size="small"
+              type="danger"
+              plain
+              @click="emit('quickPatch', toilet, {type: 'deprecate'})"
+          >
+            <el-icon><Close /></el-icon>
+            {{ toilet.isActive ? "已拆除 / 找不到" : "已标停用" }}
+          </el-button>
+        </div>
+        <div class="quick-feedback-chips">
+          <button
+              type="button"
+              class="qf-chip"
+              :class="{active: toilet.accessibility.hasAccessibleToilet === true}"
+              @click="emit('quickPatch', toilet, {type: 'toggleAccessible'})"
+          >
+            {{ toilet.accessibility.hasAccessibleToilet === true ? "✓ 有无障碍" : "+ 标为有无障碍" }}
+          </button>
+          <button
+              type="button"
+              class="qf-chip"
+              :class="{active: toilet.openingHours?.isAlwaysOpen === true}"
+              @click="emit('quickPatch', toilet, {type: 'toggleAlwaysOpen'})"
+          >
+            {{ toilet.openingHours?.isAlwaysOpen === true ? "✓ 24小时" : "+ 标为24小时" }}
+          </button>
+          <button
+              type="button"
+              class="qf-chip"
+              :class="{active: toilet.accessibility.isLocked === false}"
+              @click="emit('quickPatch', toilet, {type: 'toggleUnlocked'})"
+          >
+            {{ toilet.accessibility.isLocked === false ? "✓ 未上锁" : "+ 标为未上锁" }}
+          </button>
+          <button
+              type="button"
+              class="qf-chip"
+              :class="{active: toilet.facilities.parkingAllowed === true}"
+              @click="emit('quickPatch', toilet, {type: 'toggleParking'})"
+          >
+            {{ toilet.facilities.parkingAllowed === true ? "✓ 可停车" : "+ 标为可停车" }}
+          </button>
+        </div>
+      </section>
+
+      <section v-if="toilet.media?.length" class="detail-section">
+        <h4>现场照片（{{ toilet.media.length }}）</h4>
+        <div class="detail-photos">
+          <a
+              v-for="photo in toilet.media"
+              :key="photo.id"
+              :href="resolvedPhotos[photo.url] || photo.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="detail-photo-item"
+          >
+            <img v-if="resolvedPhotos[photo.url]" :src="resolvedPhotos[photo.url]" :alt="photo.caption || '现场照片'"/>
+          </a>
+        </div>
       </section>
 
       <section class="detail-section">
@@ -356,5 +457,73 @@ function formatAddress(item: ToiletPlace | null) {
   padding-top: 12px;
   border-top: 1px solid var(--itp-border);
   background: var(--el-bg-color);
+}
+
+.quick-feedback-card {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--itp-border);
+  border-radius: 8px;
+  background: var(--itp-surface-soft);
+}
+
+.quick-feedback-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+
+.quick-feedback-header span {
+  color: var(--itp-text-muted);
+  font-size: 11px;
+}
+
+.quick-feedback-primary,
+.quick-feedback-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.qf-chip {
+  padding: 3px 9px;
+  border: 1px solid var(--itp-border-strong);
+  border-radius: 999px;
+  background: var(--itp-surface);
+  color: var(--itp-text-muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.qf-chip.active {
+  border-color: #16a34a;
+  background: rgba(22, 163, 74, 0.12);
+  color: #15803d;
+  font-weight: 600;
+}
+
+.detail-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.detail-photo-item {
+  display: block;
+  width: 96px;
+  height: 96px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--itp-border);
+}
+
+.detail-photo-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 </style>

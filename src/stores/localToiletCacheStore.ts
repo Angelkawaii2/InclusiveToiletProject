@@ -16,6 +16,7 @@ export interface LocalToiletSyncMetadata {
     baseUpdatedAt: number | null;
     origin: RecordOrigin;
     changeKind: RecordChangeKind;
+    baseSnapshot?: ToiletPlace;
     conflict?: {
         sourceUpdatedAt: number;
         detectedAt: number;
@@ -168,12 +169,13 @@ export const useLocalToiletCacheStore = defineStore("local.toilet.cache", {
                     baseUpdatedAt: metadata.baseUpdatedAt ?? existing?.sync.baseUpdatedAt ?? null,
                     origin,
                     changeKind: metadata.changeKind ?? existing?.sync.changeKind ?? (origin === "localCreate" ? "none" : "modified"),
+                    baseSnapshot: existing?.sync.baseSnapshot ?? metadata.baseSnapshot,
                 },
             };
             return this.commitEntries([nextEntry, ...this.entries.filter((entry) => entry.toilet.id !== toilet.id)]);
         },
-        saveEditedToilet(toilet: ToiletPlace, baseUpdatedAt: number | null, origin?: RecordOrigin) {
-            return this.addToilet(toilet, {baseUpdatedAt, origin, changeKind: "modified"});
+        saveEditedToilet(toilet: ToiletPlace, baseUpdatedAt: number | null, origin?: RecordOrigin, baseSnapshot?: ToiletPlace) {
+            return this.addToilet(toilet, {baseUpdatedAt, origin, changeKind: "modified", baseSnapshot});
         },
         updateToilet(toilet: ToiletPlace) {
             const existing = this.entries.find((entry) => entry.toilet.id === toilet.id);

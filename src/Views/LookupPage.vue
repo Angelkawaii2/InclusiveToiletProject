@@ -1,11 +1,13 @@
 <script lang="ts" setup>
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {Location, Plus, Search} from "@element-plus/icons-vue";
+import {ElMessage} from "element-plus";
 import type {ToiletPlace} from "@/domain/toilet/v6";
 import {distanceInMeters, type BBox, type LatLon} from "@/domain/geo/distance";
 import {openNavigation, type NavigationProvider} from "@/domain/geo/navigation";
 import {useWorkspaceStore} from "@/stores/workspaceStore";
 import {useToiletDatasetStore} from "@/stores/toiletDatasetStore";
+import {useLocalToiletCacheStore} from "@/stores/localToiletCacheStore";
 import {useSettingStore} from "@/stores/settingsStore";
 import {useGeoLocation} from "@/composables/useGeoLocation";
 import {useRegionLoader} from "@/composables/useRegionLoader";
@@ -13,10 +15,11 @@ import {useToiletQuery} from "@/composables/useToiletQuery";
 import ToiletMap from "@/components/map/ToiletMap.vue";
 import ToiletFilterBar from "@/components/lookup/ToiletFilterBar.vue";
 import ToiletResultList from "@/components/lookup/ToiletResultList.vue";
-import ToiletDetailDrawer from "@/components/lookup/ToiletDetailDrawer.vue";
+import ToiletDetailDrawer, {type QuickPatchAction} from "@/components/lookup/ToiletDetailDrawer.vue";
 
 const workspace = useWorkspaceStore();
 const dataset = useToiletDatasetStore();
+const localCache = useLocalToiletCacheStore();
 const settings = useSettingStore();
 
 const userLocation = ref<LatLon | null>(null);
@@ -179,6 +182,62 @@ function navigateToToilet(item: ToiletPlace, provider?: NavigationProvider) {
       {lat: item.location.lat, lon: item.location.lon, name: item.name},
       {provider: provider ?? settings.navigationProvider, origin: userLocation.value}
   );
+}
+
+function handleQuickPatch(item: ToiletPlace, action: QuickPatchAction) {
+  const now = Date.now();
+  const baseUpdatedAt = localCache.getMetadata(item.id)?.baseUpdatedAt ?? item.audit.updatedAt;
+  const updated = structuredClone(item);
+  let feedbackMsg = "已保存快速反馈";
+
+  if (action.type === "verify") {
+    updated.isActive = true;
+    updated.audit.reviewed = true;
+    updated.audit.updatedBy = "quick-verify";
+    feedbackMsg = "已现场确认可用并标记为已核验";
+  } else if (action.type === "deprecate") {
+    updated.isActive = false;
+    updated.audit.reviewed = true;
+    updated.audit.updatedBy = "quick-deprecate";
+    updated.observations = [
+      ...(updated.observations || []),
+      {id: `${updated.id}-dep-${now}`, text: "现场反馈：已拆除或找不到", rating: null, createdAt: now},
+    ];
+    feedbackMsg = "已标记为停用（已拆除/找不到）";
+  } else if (action.type === "toggleAccessible") {
+    const next = updated.accessibility.hasAccessibleToilet === true ? false : true;
+    updated.accessibility.hasAccessibleToilet = next;
+    if (next && !updated.kinds.includes("familyAccessible")) {
+      updated.kinds = [...updated.kinds.filter((k) => k !== "other"), "familyAccessible"];
+    }
+    feedbackMsg = next ? "已补充：有无障碍卫生间" : "已更新：无无障碍卫生间";
+  } else if (action.type === "toggleAlwaysOpen") {
+    const next = updated.openingHours?.isAlwaysOpen === true ? false : true;
+    updated.openingHours = {
+      ...(updated.openingHours || {isAlwaysOpen: next}),
+      isAlwaysOpen: next,
+      text: next ? "24 小时开放" : updated.openingHours?.text,
+    };
+    feedbackMsg = next ? "已补充：24 小时开放" : "已更新：非 24 小时开放";
+  } else if (action.type === "toggleUnlocked") {
+    const next = updated.accessibility.isLocked === false ? true : false;
+    updated.accessibility.isLocked = next;
+    feedbackMsg = next ? "已更新：通常上锁" : "已补充：未上锁";
+  } else if (action.type === "toggleParking") {
+    const next = updated.facilities.parkingAllowed === true ? false : true;
+    updated.facilities = {...updated.facilities, parkingAllowed: next};
+    feedbackMsg = next ? "已补充：允许停车" : "已更新：不允许停车";
+  }
+
+  updated.audit.updatedAt = now;
+  if (!localCache.saveEditedToilet(updated, baseUpdatedAt, dataset.getRecordOrigin(item.id), item)) {
+    ElMessage.error(localCache.storageError || "保存失败");
+    return;
+  }
+  dataset.updateToilet(updated);
+  detailToilet.value = updated;
+  workspace.selectToilet(updated);
+  ElMessage.success(feedbackMsg);
 }
 
 watch(() => query.mapMatchingToilets.value, scheduleRenderPoints, {flush: "post"});
@@ -392,6 +451,7 @@ onBeforeUnmount(() => {
         :distance-meters="detailDistanceMeters"
         @navigate="navigateToToilet"
         @edit="editToilet"
+        @quick-patch="handleQuickPatch"
     />
   </section>
 </template>

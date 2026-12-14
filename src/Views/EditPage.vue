@@ -53,7 +53,7 @@ function saveDraft() {
     forceReviewed: props.reviewFlow,
     autoReviewOnEdit: settings.autoReviewOnEdit,
   });
-  if (!localCache.saveEditedToilet(updated, baseUpdatedAt, dataset.getRecordOrigin(item.id))) {
+  if (!localCache.saveEditedToilet(updated, baseUpdatedAt, dataset.getRecordOrigin(item.id), item)) {
     ElNotification({
       title: "保存失败",
       message: localCache.storageError || "无法保存到浏览器缓存，原记录未被修改",
